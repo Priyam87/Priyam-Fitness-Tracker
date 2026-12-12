@@ -288,3 +288,64 @@ details.tbl[open] summary::before{content:"− "}
   .sechead h2{font-size:34px}
   .form{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Latest report review + trend chips */
+.review .lead{margin:0;font-size:14px;line-height:1.55;color:var(--fg);max-width:78ch}
+.review .rvGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:14px}
+.review h4{margin:0 0 8px;font:500 10.5px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.review ul,.review ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.review li button{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;width:100%;padding:9px 11px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-size:13px;line-height:1.45;color:var(--fg);cursor:pointer}
+.review li button:hover{border-color:var(--line2)}
+.review li button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.review li i{flex:0 0 8px;height:8px;border-radius:50%;margin-top:6px}
+.review ol li{display:flex;gap:10px;font-size:13px;line-height:1.45;color:var(--fg);padding:4px 2px}
+.review ol li b{font:500 11px var(--f-mono);color:var(--teal);padding-top:2px}
+.trend{display:inline-flex;align-items:center;gap:4px;font:600 11px var(--f-body);margin-top:3px;white-space:nowrap}
+.trend.better{color:var(--good-ink)}.trend.worse{color:var(--bad-ink)}.trend.steady{color:var(--mute)}
+@media (min-width: 960px){.review .rvGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Labs: view switch, three-test cards, year-by-year rows */
+.labSeg{padding:10px}
+.labSeg .seg{display:flex;width:100%;overflow-x:auto}
+.labSeg .seg button{flex:1 0 auto;white-space:nowrap}
+.triSum{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute)}
+.triSum b{font-size:15px;margin-right:4px}
+.triGroup{margin-top:16px}
+.triGroup h4{margin:0 0 8px;font:500 10.5px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.triGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.yrGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.tri,.yr{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px 10px 9px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);cursor:pointer}
+.tri:hover,.yr:hover{border-color:var(--line2)}
+.tri:focus-visible,.yr:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.tri .th,.yr .th{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.tri .n,.yr .n{font-weight:600;font-size:13px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tri .u,.yr .u{font-size:10.5px;color:var(--dim);white-space:nowrap}
+.tri .tc svg,.yr .yc-chart svg{display:block;width:100%}
+.tri .tv,.yr .tv{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.tri .tv .trend,.yr .tv .trend{margin-top:0}
+.tri .tf{display:flex}
+.ycs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;text-align:center}
+.yc{display:flex;flex-direction:column;gap:1px;min-width:0}
+.yc .yy{font:500 9.5px var(--f-mono);color:var(--dim)}
+.yc b{font:600 13px var(--f-mono);color:var(--fg)}
+.yc b.warn{color:var(--warn-ink)}.yc b.bad{color:var(--bad-ink)}.yc b.none{color:var(--dim);font-weight:400}
+.yc .yn{font-size:9.5px;color:var(--dim);min-height:12px}
+@media (min-width: 960px){.triGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.yrGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* DEXA: clinic under date, change vs previous scan, year strip */
+.dexaTbl th .lab{display:block;font-size:9.5px;letter-spacing:.08em;color:var(--dim);margin-top:2px}
+.dexaTbl th.now,.dexaTbl td.now{color:var(--fg)}
+.dexaTbl td.now{font-weight:700}
+.dexaTbl td .dd{font-size:10px;font-weight:500;margin-top:1px}
+.dexaTbl td .dd .delta{font-size:10px}
+.yrStrip{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin:6px 0 4px}
+.yrStrip>i{position:absolute;top:25px;height:2px;background:var(--line2)}
+.yrStrip .y{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}
+.yrStrip .yy{font-family:var(--f-mono);font-size:10.5px;color:var(--mute);line-height:15px}
+.yrStrip .dt{width:14px;height:14px;border-radius:50%;border:2px solid var(--line2);background:var(--surface);position:relative;z-index:1}
+.yrStrip .dexa .dt{background:var(--teal);border-color:var(--teal);box-shadow:0 0 0 4px color-mix(in srgb,var(--teal) 18%,transparent)}
+.yrStrip .bia .dt{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 30%,var(--surface))}
+.yrStrip .v{font-size:13px;font-weight:700;color:var(--fg)}
+.yrStrip .bia .v{color:var(--warn-ink)}
+.yrStrip .none .v{color:var(--dim);font-weight:500}
+.yrStrip .k{font-size:10px;color:var(--dim);line-height:1.25}

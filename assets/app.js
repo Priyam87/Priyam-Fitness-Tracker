@@ -34,7 +34,7 @@ const MET={
   forearmL:{label:"Forearm · left",unit:"in",dir:0,dec:1}
 };
 const TREND_CHIPS=["weight","fat","waist","visceral","smWhole","bodyAge","bmi","rmr","sfTrunk","sfArms","sfLegs","smTrunk","smLegs","gripR","gripL","bicepsR","chest","thighR","calfR","forearmR"];
-const KPI_KEYS=["weight","fat","visceral","waist","smWhole","bodyAge","bmi","rmr"];
+const KPI_KEYS=["weight","fat","visceral","waist","smWhole","bmi","rmr"];
 const HEAT_KEYS=["weight","fat","visceral","waist","smWhole","bodyAge","sfTrunk","gripR","gripL"];
 // Fields a weekly check-in can carry (the in-app log)
 const LOG_FIELDS=[["weight","Weight","kg",30,250],["fat","Body fat","%",3,60],["visceral","Visceral fat","level",1,30],["smWhole","Skeletal muscle","%",10,60],["bodyAge","Body age","yrs",15,90],["waist","Waist (navel)","in",20,60],["gripR","Grip · right","kg",5,90],["gripL","Grip · left","kg",5,90],["rmr","Resting metabolism","kcal",800,3500]];
@@ -291,7 +291,7 @@ function renderToday(){
       ${spark(seriesOf(k),metCol(M))}
       <div class="row"><span class="wow">vs last log</span>${deltaHTML(dW,M.dir,M.dec,"")}</div></button>`;}).join("");
   // Long arc points
-  const jPts=[];L.scans.dexa.forEach(s=>{if(!s.unverified)jPts.push({t:iso(s.date).getTime(),v:s.weight,lab:"DEXA · "+s.src,big:true,color:C.teal});});
+  const jPts=[];L.scans.dexa.forEach(s=>{if(!s.unverified)jPts.push({t:iso(s.date).getTime(),v:s.weight,lab:"DEXA scan · "+(s.lab||s.src),big:true,color:C.teal});});
   jPts.push({t:iso("2024-03-08").getTime(),v:75,lab:"Treadmill test record · Prima Diagnostics",color:C.amber});
   jPts.push({t:iso(L.scans.bia2025.date).getTime(),v:L.scans.bia2025.weight,lab:"NURA body composition (BIA)",color:C.amber});
   D.weeks.forEach((wk,i)=>{const v=D.series.weight[i];if(v!=null)jPts.push({t:wk.date.getTime(),v,lab:(wk.src==="app"?"App check-in · W":"Weekly log · W")+wk.n,sm:true});});
@@ -310,9 +310,10 @@ function renderToday(){
     <div class="heroDelta">${deltaHTML(wt.v-wt0.v,-1,1,"kg","since "+dShort(D.weeks[wt0.i].date))}${wtp?deltaHTML(wt.v-wtp.v,-1,1,"kg","vs last log"):""}</div>
     ${splitHTML}
   </div>
-  <div class="card gauge s4"><div class="cardhead"><div><h3>Body age vs real age</h3><p class="sub">Scale estimate on ${dShort(w.date)}</p></div></div>
-    <div id="gauge"></div><div class="chart" id="baChart" style="margin-top:6px"></div>
-    <p class="note" style="margin-top:6px">Gap to real age went from <b>+${fmt(ba0.v-age0,0)}</b> to <b>${ba.v-age>=0?"+":"−"}${fmt(Math.abs(ba.v-age),0)} yrs</b>.</p></div>
+  <div class="card kpi s4"><div class="row"><span class="lbl">Body age · scale estimate</span>${deltaHTML(ba.v-ba0.v,-1,0,"yrs")}</div>
+    <div class="val num">${fmt(ba.v,0)}<small>yrs</small></div>
+    ${spark(seriesOf("bodyAge"),C.teal)}
+    <p class="note" style="margin-top:6px">${ba.v<=age?"At or below your real age.":"Above your real age."} Started at ${fmt(ba0.v,0)} in W${D.weeks[ba0.i].n}.</p></div>
   <div class="kpis s12">${kpiHTML}</div>
   <div class="card s7"><div class="cardhead"><div><h3>Recomposition path</h3><p class="sub">Each dot is a week: body fat % across, skeletal muscle % up. Up and left is leaner and stronger.</p></div></div>
     <div class="chart" id="trajChart"></div>
@@ -327,8 +328,6 @@ function renderToday(){
     <ul>${gap}${iss}${shadow}<li>The sheet syncs <b>every Monday, 7:00 PM IST</b> from ${esc(SHEET_NAME)}. App check-ins fill weeks the sheet hasn’t reached yet.</li></ul></div>`;
   Contour.mount($("#topo"));
   // gauge
-  gaugeSVG($("#gauge"),{real:age,now:ba.v,start:ba0.v,startLbl:"W"+D.weeks[ba0.i].n});
-  lineChart($("#baChart"),{series:[{name:"Body age",color:C.teal,values:seriesOf("bodyAge"),area:true,smooth:false},{name:"Real age",color:C.fg,values:D.weeks.map(wk=>ageAt(wk.date,dob)),thin:true,ghost:true,dash:true,smooth:false}],labels:D.weeks.map(wk=>"W"+wk.n),unit:"yrs",dec:0,height:110,tickCount:3,r:30,aria:"Body age vs real age by week",tipTitle:wkTitle});
   trajectory($("#trajChart"));
   forecast();
   timeChart($("#jChart"),{points:jPts,t0:new Date(new Date(jFirst.t).getFullYear(),new Date(jFirst.t).getMonth()-1,1),t1:new Date(new Date(jLast.t).getFullYear(),new Date(jLast.t).getMonth()+2,1),color:C.violet,unit:"kg",dec:1,height:190,aria:"Weight across all sources"});
@@ -460,13 +459,22 @@ function renderBody(){
       <input type="range" id="wkRange" min="0" max="${n-1}" value="${i}" aria-label="Week"><span class="mono" style="font-size:12px;min-width:44px;text-align:right">W${w.n}</span></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><div class="seg" role="group" aria-label="Metric"><button type="button" data-bm="fat" aria-pressed="${mode==="fat"}">Fat</button><button type="button" data-bm="muscle" aria-pressed="${mode==="muscle"}">Muscle</button><button type="button" data-bm="change" aria-pressed="${mode==="change"}">Change</button></div>${w.note?`<span class="chip flag">⚑ ${esc(w.note)}</span>`:""}</div>`;
   } else if(S.bodySrc==="dexa"){
-    const sc=L.scans.dexa.filter(s=>s.regions);const yi=Math.min(S.dexaIdx??sc.length-1,sc.length-1);const s=sc[yi];const base=sc[0];
-    const vals={trunk:s.regions.trunk,armR:s.regions.armR,armL:s.regions.armL,legR:s.regions.legR,legL:s.regions.legL};
-    const lb=(key,name,x,y,side)=>{const d=yi>0?s.regions[key]-base.regions[key]:null;return {k:name,v:fmt(s.regions[key],1)+"%",d:d==null?"":`${arrow(d)} ${fmt(Math.abs(d),1)} vs ${base.date.slice(0,4)}`,dc:dcol(d,-1),x,y,side};};
-    figure=figureSVG(vals,x=>ramp("fat",(x-25)/20),[lb("armR","R ARM",33,150,"L"),lb("legR","R LEG",80,330,"L"),lb("trunk","TRUNK",120,140,"R"),lb("armL","L ARM",167,200,"R"),lb("legL","L LEG",120,330,"R")],S.region);
-    legend=`<div class="legendBar"><span>25%</span><div class="grad" style="background:linear-gradient(90deg,${ramp("fat",0)},${ramp("fat",.55)},${ramp("fat",1)})"></div><span>45%</span></div>`;
-    title="DEXA regional fat";sub=`Tissue % fat · ${dLong(iso(s.date))} · ${esc(s.src.split(" (")[0])}`;
-    below=`<div class="seg" role="group" aria-label="Scan" style="margin-top:10px">${sc.map((x,j)=>`<button type="button" data-dx="${j}" aria-pressed="${j===yi}">${dMY(iso(x.date))}</button>`).join("")}</div>`;
+    // Every DEXA scan is selectable. Scans without per-region numbers (Sep 2026 RxDx) colour the figure by whole-body fat %.
+    const sc=L.scans.dexa.filter(x=>!x.unverified||S.unv);const yi=Math.min(S.dexaIdx??sc.length-1,sc.length-1);const s=sc[yi];
+    const base=sc.find(x=>x.regions);const prev=yi>0?sc[yi-1]:null;const dom=[20,45];const colFn=x=>x==null?C.surface2:ramp("fat",(x-dom[0])/(dom[1]-dom[0]));
+    if(s.regions){
+      const vals={trunk:s.regions.trunk,armR:s.regions.armR,armL:s.regions.armL,legR:s.regions.legR,legL:s.regions.legL};
+      const lb=(key,name,x,y,side)=>{const d=base&&s!==base?s.regions[key]-base.regions[key]:null;return {k:name,v:fmt(s.regions[key],1)+"%",d:d==null?"":`${arrow(d)} ${fmt(Math.abs(d),1)} vs ${base.date.slice(0,4)}`,dc:dcol(d,-1),x,y,side};};
+      figure=figureSVG(vals,colFn,[lb("armR","R ARM",33,150,"L"),lb("legR","R LEG",80,330,"L"),lb("trunk","TRUNK",120,140,"R"),lb("armL","L ARM",167,200,"R"),lb("legL","L LEG",120,330,"R")],S.region);
+      title="DEXA regional fat";sub=`Tissue % fat · ${dLong(iso(s.date))} · ${esc(s.src.split(" (")[0])}`;
+    } else {
+      const vals={trunk:s.bf,armR:s.bf,armL:s.bf,legR:s.bf,legL:s.bf};const pv=prev?dMY(iso(prev.date)):"";
+      const wl=(k,v,unit,dec,pk,dir,x,y,side)=>{const d=prev&&prev[pk]!=null&&s[pk]!=null?s[pk]-prev[pk]:null;return {k,v:fmt(v,dec)+unit,d:d==null?"":`${arrow(d)} ${fmt(Math.abs(d),dec)}${unit==="%"?" pts":unit} vs ${pv}`,dc:dcol(d,dir),x,y,side};};
+      figure=figureSVG(vals,colFn,[wl("BODY FAT",s.bf,"%",1,"bf",-1,33,150,"L"),wl("FAT MASS",s.fatKg," kg",1,"fatKg",-1,80,330,"L"),wl("LEAN MASS",s.leanKg," kg",1,"leanKg",1,120,140,"R"),wl("VISCERAL FAT",s.vat," cm²",0,"vat",-1,120,330,"R")],S.region);
+      title="DEXA whole-body fat";sub=`${dLong(iso(s.date))} · ${esc(s.lab||s.src.split(" (")[0])} · whole body only, so every region shows the same ${fmt(s.bf,1)}%`;
+    }
+    legend=`<div class="legendBar"><span>${dom[0]}%</span><div class="grad" style="background:linear-gradient(90deg,${ramp("fat",0)},${ramp("fat",.55)},${ramp("fat",1)})"></div><span>${dom[1]}%</span></div>`;
+    below=`<div class="seg" role="group" aria-label="Scan" style="margin-top:10px">${sc.map((x,j)=>`<button type="button" data-dx="${j}" aria-pressed="${j===yi}">${dMY(iso(x.date))}${x.regions?"":" *"}</button>`).join("")}</div>${s.regions?"":`<p class="note" style="margin-top:8px"><b>*</b> ${esc(dMY(iso(s.date)))} ${esc(s.lab||"")}: these whole-body values come from your project notes. The arm, leg and trunk split is in the RxDx report PDF, which isn’t in your Drive or email yet. Add it and each region fills in.</p>`}`;
   } else {
     const t=k=>{const a=seriesOf(k);const li=lastIdx(a.slice(0,i+1));return li<0?null:{v:a[li],d:a[li]-a[firstIdx(a)]};};
     const vals={trunk:null,armR:null,armL:null,legR:null,legL:null};
@@ -480,7 +488,15 @@ function renderBody(){
     const row=(a,b,lo,hi,col,dir,unit)=>{if(a==null||b==null)return "";const px=v=>((v-lo)/(hi-lo)*100).toFixed(1);const d=b-a;return `<div style="position:relative;height:16px"><div style="position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line)"></div><div style="position:absolute;top:7px;height:2px;left:${Math.min(px(a),px(b))}%;width:${Math.abs(px(b)-px(a))}%;background:${col}"></div><div title="Start" style="position:absolute;top:3px;left:calc(${px(a)}% - 5px);width:10px;height:10px;border-radius:50%;border:2px solid ${col};background:var(--surface)"></div><div title="Now" style="position:absolute;top:2px;left:calc(${px(b)}% - 6px);width:12px;height:12px;border-radius:50%;background:${col}"></div></div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mute)"><span class="num">${fmt(a,1)} → <b style="color:var(--fg)">${fmt(b,1)}${unit}</b></span>${deltaHTML(d,dir,1,"pts")}</div>`;};
     return `<div class="r"><b>${k==="Whole"?"Whole body":k}</b><div style="display:grid;gap:6px">${row(f0,fa[i],10,30,C.coral,-1,"% fat")}${row(m0,mu[i],20,55,C.teal,1,"% muscle")}</div></div>`;}).join("");
   const dx=L.scans.dexa;const showDx=dx.filter(s=>!s.unverified||S.unv);
-  const row=(name,key,dec,unit)=>`<tr><td>${name}</td>${showDx.map(s=>`<td class="num">${s[key]!=null?fmt(s[key],dec)+(unit||""):"—"}${s.unverified?' <span class="dagger">†</span>':""}</td>`).join("")}</tr>`;
+  const row=(name,key,dec,unit,dir)=>`<tr><td>${name}</td>${showDx.map((s,j)=>{const v=s[key],pv=j>0?showDx[j-1][key]:null;const dd=(v!=null&&pv!=null)?`<div class="dd">${deltaHTML(v-pv,dir,dec,"")}</div>`:"";return `<td class="num${j===showDx.length-1?" now":""}">${v!=null?fmt(v,dec)+(unit||""):"—"}${s.unverified?' <span class="dagger">†</span>':""}${dd}</td>`;}).join("")}</tr>`;
+  const labsUsed=[...new Set(showDx.map(s=>s.lab||"DEXA"))];
+  const dxNote=showDx.find(s=>s.fromNotes);
+  const bia=L.scans.bia2025;const yA=+showDx[0].date.slice(0,4),yB=Math.max(+showDx[showDx.length-1].date.slice(0,4),bia?+bia.date.slice(0,4):0);
+  const yrs=[];for(let y=yA;y<=yB;y++)yrs.push(y);
+  const strip=`<div class="yrStrip" style="--n:${yrs.length}" role="list" aria-label="Body composition scans by year"><i style="left:calc(50% / ${yrs.length});right:calc(50% / ${yrs.length})"></i>${yrs.map(y=>{const d=showDx.filter(s=>s.date.startsWith(String(y)));const b=bia&&bia.date.startsWith(String(y))?bia:null;
+    if(d.length){const s=d[d.length-1];return `<div class="y dexa" role="listitem"><span class="yy">${y}</span><span class="dt"></span><span class="v num">${fmt(s.bf,1)}%</span><span class="k">DEXA · ${esc(s.lab||"")}${s.fromNotes?"*":""}</span></div>`;}
+    if(b)return `<div class="y bia" role="listitem"><span class="yy">${y}</span><span class="dt"></span><span class="v num">${fmt(b.bf,1)}%</span><span class="k">Scale (BIA)</span></div>`;
+    return `<div class="y none" role="listitem"><span class="yy">${y}</span><span class="dt"></span><span class="v">—</span><span class="k">No scan</span></div>`;}).join("")}</div>`;
   el.innerHTML=`
   <div class="sechead"><div><div class="coord">Regional survey</div><h2>Body map</h2></div><p>Where the change is happening</p></div>
   <div class="card s7"><div class="cardhead"><div><h3>${title}</h3><p class="sub">${sub}</p></div></div>
@@ -488,11 +504,12 @@ function renderBody(){
     <div class="figWrap">${figure}</div>${legend}${below}</div>
   <div class="card s5"><div class="cardhead"><div><h3>Region change since W${D.weeks[0].n}</h3><p class="sub">Hollow dot = first log, solid = W${w.n}</p></div></div>
     <div class="slope">${slope}</div>
-    <div class="cardhead" style="margin:20px 0 6px"><div><h3>Clinical DEXA, year over year</h3><p class="sub">NURA Fujifilm DEXA${S.unv?" + RXDX (†)":""}</p></div></div>
-    <div class="tblWrap"><table class="dexaTbl"><thead><tr><th>Measure</th>${showDx.map(s=>`<th>${dMY(iso(s.date))}</th>`).join("")}</tr></thead><tbody>
-      ${row("Weight","weight",1," kg")}${row("Body fat","bf",1,"%")}${row("Fat mass","fatKg",1," kg")}${row("Lean mass","leanKg",1," kg")}${row("Visceral fat area","vat",0," cm²")}${row("Fat mass index","fmi",2,"")}${row("Appendicular lean/h²","almi",1,"")}${row("Android/gynoid","ag",2,"")}
+    <div class="cardhead" style="margin:20px 0 6px"><div><h3>Clinical DEXA, year over year</h3><p class="sub">${showDx.length} whole-body scans · ${esc(labsUsed.join(" & "))} · % = total body fat</p></div></div>
+    ${strip}
+    <div class="tblWrap"><table class="dexaTbl"><thead><tr><th>Measure</th>${showDx.map((s,j)=>`<th${j===showDx.length-1?' class="now"':""}>${dMY(iso(s.date))}<span class="lab">${esc(s.lab||"")}${s.fromNotes?"*":""}</span></th>`).join("")}</tr></thead><tbody>
+      ${row("Weight","weight",1," kg",-1)}${row("Body fat","bf",1,"%",-1)}${row("Fat mass","fatKg",1," kg",-1)}${row("Lean mass","leanKg",1," kg",1)}${row("Bone mineral","boneKg",2," kg",1)}${row("Visceral fat area","vat",0," cm²",-1)}${row("Fat mass index","fmi",2,"",-1)}${row("Appendicular lean/h²","almi",1,"",1)}${row("Android/gynoid","ag",2,"",-1)}
     </tbody></table></div>
-    <p class="note" style="margin-top:10px">DEXA and the smart scale measure differently, so compare each method with itself.${dx.some(s=>s.unverified)?" Turn on “Include † values” in Labs to see the Sep 2026 RXDX scan from your project notes.":""}</p></div>`;
+    <p class="note" style="margin-top:10px">Small arrows show the change from the previous scan.${dxNote?` <b>*</b> ${esc(dMY(iso(dxNote.date)))} values are from your project notes. Your RxDx invoice confirms the whole-body DEXA, but the report PDF is not uploaded yet. RxDx entered your height as ${dxNote.heightCm} cm (NURA used 175), which lifts fat mass index and lean/h² a little: at 175 cm they would be about ${fmt(dxNote.fatKg/1.75/1.75,1)} and ${fmt(dxNote.almi*Math.pow(dxNote.heightCm/175,2),1)}. Different clinics use different machines, so read the 2023 → 2026 lean-mass jump with care.`:""} There was no scan in 2024. Dec 2025 was a smart-scale (BIA) reading, so it sits in the strip but not in the table: the two methods are not comparable.</p></div>`;
   $$("[data-src]",el).forEach(b=>b.addEventListener("click",()=>{S.bodySrc=b.dataset.src;stopPlay();renderBody();}));
   $$("[data-bm]",el).forEach(b=>b.addEventListener("click",()=>{S.bodyMode=b.dataset.bm;renderBody();}));
   $$("[data-dx]",el).forEach(b=>b.addEventListener("click",()=>{S.dexaIdx=+b.dataset.dx;renderBody();}));
@@ -500,7 +517,7 @@ function renderBody(){
   const pb=$("#playBtn");if(pb)pb.addEventListener("click",()=>{if(S.playing){stopPlay();renderBody();return;}if(S.wk>=n-1)S.wk=0;S.playing=setInterval(()=>{if(S.wk>=n-1)stopPlay();else S.wk++;renderBody();},450);renderBody();$("#playBtn").focus();});
   $$(".region",el).forEach(p=>{const r=p.dataset.r;
     p.addEventListener("pointermove",ev=>{let body="";if(S.bodySrc==="weekly"){const part=r==="trunk"?"Trunk":r.startsWith("arm")?"Arms":"Legs";body=`<div class="r"><span class="sw" style="background:${C.coral}"></span>Subcut. fat <b>${fmt(seriesOf("sf"+part)[i],1)}%</b></div><div class="r"><span class="sw" style="background:${C.teal}"></span>Muscle <b>${fmt(seriesOf("sm"+part)[i],1)}%</b></div>${r!=="trunk"?'<div style="color:var(--dim);font-size:11px">The scale reports both sides together</div>':""}`;}
-      else if(S.bodySrc==="dexa"){const sc=L.scans.dexa.filter(s=>s.regions);const s=sc[Math.min(S.dexaIdx??sc.length-1,sc.length-1)];body=`<div class="r">Tissue fat <b>${fmt(s.regions[r],1)}%</b></div>${s.leanReg&&s.leanReg[r]!=null?`<div class="r">Lean <b>${fmt(s.leanReg[r],2)} kg</b></div>`:""}`;}
+      else if(S.bodySrc==="dexa"){const sc=L.scans.dexa.filter(x=>!x.unverified||S.unv);const s=sc[Math.min(S.dexaIdx??sc.length-1,sc.length-1)];body=s.regions?`<div class="r">Tissue fat <b>${fmt(s.regions[r],1)}%</b></div>${s.leanReg&&s.leanReg[r]!=null?`<div class="r">Lean <b>${fmt(s.leanReg[r],2)} kg</b></div>`:""}`:`<div class="r">Whole-body fat <b>${fmt(s.bf,1)}%</b></div><div style="color:var(--dim);font-size:11px">No regional split for this scan yet</div>`;}
       showTip(`<div class="t">${esc(REG_NAMES[r])}</div>${body}`,ev.clientX,ev.clientY);});
     p.addEventListener("pointerleave",hideTip);});
 }
@@ -582,8 +599,24 @@ const ST_TXT={good:"✓ In range",warn:"▲ Borderline",bad:"■ Out of range",n
 function stCol(st){return st==="good"?C.good:st==="warn"?C.warn:st==="bad"?C.bad:C.dim;}
 function vis(p){return p&&(S.unv||!p.unverified);}
 function mkDec(mk){const dc=v=>{const t=String(v).split(".")[1];return t?t.length:0;};const vs0=mk.r.filter(r=>vis(L.panels[r.p]));if(!vs0.length)return 1;const mx=Math.max(...vs0.map(r=>dc(r.v)));const vs=vs0.map(r=>r.v).sort((a,b)=>a-b);const med=vs[Math.floor(vs.length/2)];if(med>=100)return 0;if(med>=10)return Math.min(mx,1);return Math.min(Math.max(mx,1),2);}
-function pickYear(mk,yr){const rs=mk.r.filter(x=>{const p=L.panels[x.p];return vis(p)&&+p.date.slice(0,4)===yr;}).sort((a,b)=>L.panels[a.p].date<L.panels[b.p].date?-1:1);return rs.length?rs[rs.length-1]:null;}
-function readings(mk){return mk.r.filter(x=>vis(L.panels[x.p])).map(x=>({...x,pn:L.panels[x.p]})).sort((a,b)=>a.pn.date<b.pn.date?-1:1);}
+function byDate(a,b){const A=L.panels[a.p],B=L.panels[b.p];if(A.date!==B.date)return A.date<B.date?-1:1;return (A.prio||0)-(B.prio||0);}
+function pickYear(mk,yr){const rs=mk.r.filter(x=>{const p=L.panels[x.p];return vis(p)&&+p.date.slice(0,4)===yr;}).sort(byDate);return rs.length?rs[rs.length-1]:null;}
+/* Direction of change from a to b, judged by what is healthy for this marker */
+function dirRule(mk,a,b){if(a==null||b==null||!a)return null;const pct=(b-a)/Math.abs(a);const r=mk.ref;let dir="steady";
+  if(mk.better==="lower"||mk.better==="higher"){
+    /* both readings comfortably inside the healthy side of the range: small moves there are not called better or worse */
+    const comfy=v=>mk.better==="lower"?(r.hi!=null&&v<=.6*r.hi&&(r.lo==null||v>=r.lo)):(r.lo!=null&&v>=2*r.lo&&(r.hi==null||v<=r.hi));
+    if(Math.abs(pct)>=.05&&!(comfy(a)&&comfy(b)))dir=((pct<0)===(mk.better==="lower"))?"better":"worse";}
+  else if(r.lo!=null&&r.hi!=null){const w=r.hi-r.lo,o=r.opt,inO=v=>o&&v>=o[0]&&v<=o[1],b0=r.lo+.2*w,b1=r.hi-.2*w,inB=v=>v>=b0&&v<=b1,mg=v=>Math.min(v-r.lo,r.hi-v);
+    if(!(inO(a)&&inO(b))&&!(inB(a)&&inB(b)&&Math.abs(pct)<.15)){const d=(mg(b)-mg(a))/w;if(Math.abs(d)>=.08)dir=d>0?"better":"worse";}}
+  else{const bd=r.lo!=null?r.lo:r.hi,mg=v=>r.lo!=null?v-r.lo:r.hi-v;const d=(mg(b)-mg(a))/Math.abs(bd);if(Math.abs(d)>=.05)dir=d>0?"better":"worse";}
+  return {dir,pct};}
+function readings(mk){return mk.r.filter(x=>vis(L.panels[x.p])).map(x=>({...x,pn:L.panels[x.p]})).sort(byDate);}
+/* Latest test vs your usual = median of up to 3 previous visible tests */
+function trendOf(mk){const rs=readings(mk);if(rs.length<2)return null;const last=rs[rs.length-1];const prev=rs.slice(Math.max(0,rs.length-4),rs.length-1).map(r=>r.v).sort((a,b)=>a-b);const k=prev.length;const med=k%2?prev[(k-1)/2]:(prev[k/2-1]+prev[k/2])/2;const d=dirRule(mk,med,last.v);if(!d)return null;return {dir:d.dir,pct:d.pct,med,n:k,last};}
+function trendChip(mk){const t=trendOf(mk);if(!t)return "";const p=Math.round(Math.abs(t.pct)*100);const ar=t.dir==="steady"?"→":t.pct<0?"↓":"↑";const lbl=t.dir==="steady"?"steady":t.dir==="better"?"better":"worse";
+  return `<span class="trend ${t.dir}" title="Latest test vs the median of your previous ${t.n} test${t.n>1?"s":""}">${ar} ${t.dir==="steady"?"":p+"% vs usual · "}${lbl}</span>`;}
+function onWatch(mk){const rs=readings(mk);if(!rs.length)return false;const t=trendOf(mk);return (t&&t.dir==="worse")||labStatus(mk,rs[rs.length-1].v)!=="good";}
 function orbit(el){
   const mks=L.markers;const N=mks.length;const W=560,H=560,cx=280,cy=280,R0=118,R1=206;
   const cats=[...new Set(mks.map(m=>m.cat))];const gapA=.06;const step=(2*Math.PI-gapA*cats.length)/N;
@@ -631,27 +664,112 @@ function stripDots(mk,rs){
   if(!rs.length)return "";const t0=new Date(2022,8,1).getTime(),t1=new Date(2026,11,1).getTime();
   return `<i class="sl"></i>`+rs.map(r=>{const c=stCol(labStatus(mk,r.v));const x=(iso(r.pn.date).getTime()-t0)/(t1-t0)*100;return `<i class="sd" style="left:${x.toFixed(1)}%;${r.pn.unverified?`background:var(--surface2);border-color:${c}`:`background:${c}`}"></i>`;}).join("");
 }
+function reviewCard(){const R=L.review;if(!R)return "";
+  const item=(id,txt,col)=>`<li><button type="button" data-mk="${esc(id)}"><i style="background:${col}"></i><span>${esc(txt)}</span></button></li>`;
+  return `<div class="card review s12"><div class="cardhead"><div><div class="eyebrow">Latest report review</div><h3 style="font-size:17px;margin-top:4px">${esc(R.title)}</h3></div><span class="status good">✓ From uploaded PDF</span></div>
+    <p class="lead">${esc(R.summary)}</p>
+    <div class="rvGrid">
+      <div><h4>Moving the right way</h4><ul>${R.better.map(([id,t])=>item(id,t,C.teal)).join("")}</ul></div>
+      <div><h4>Watch · moving the wrong way</h4><ul>${R.watch.map(([id,t])=>item(id,t,C.coral)).join("")}</ul></div>
+      <div><h4>Next steps</h4><ol>${R.next.map((t,i)=>`<li><b>${String(i+1).padStart(2,"0")}</b><span>${esc(t)}</span></li>`).join("")}</ol></div>
+    </div>
+    <p class="note" style="margin-top:12px"><b style="color:var(--fg)">Minor flags:</b> ${esc(R.minor)}</p>${R.context?`<p class="note" style="margin-top:6px"><b style="color:var(--fg)">Context:</b> ${esc(R.context)}</p>`:""}</div>`;}
+const TRI=[{p:"thy25d",lbl:"Dec 2025",sub:"Thyrocare · baseline"},{p:"hea26",lbl:"Sep 2026",sub:"Healthians"},{p:"hea26n",lbl:"Nov 2026",sub:"Healthians"}];
+const CAT_ORDER=["Glucose","Lipids & heart","Inflammation","Liver","Kidney","Vitamins","Blood count","Hormones"];
+function valAt(mk,p){const r=mk.r.find(x=>x.p===p);return r?r.v:null;}
+function dirTxt(d){return !d?"":d.dir==="better"?"better":d.dir==="worse"?"worse":"steady";}
+function dirArrow(d){return !d?"":d.dir==="steady"?"→":d.pct<0?"↓":"↑";}
+function decOf(v){const t=String(v).split(".")[1];return t?t.length:0;}
+function minDec(mk){const vs=mk.r.map(r=>r.v);const srt=[...vs].sort((x,y)=>x-y);const med=srt[Math.floor(srt.length/2)];return (med<100&&vs.some(v=>decOf(v)>0))?1:0;}
+function fv(mk,v){return fmt(v,Math.max(decOf(v),minDec(mk)));}
+function fdelta(mk,a,b){return fmt(Math.abs(b-a),Math.max(decOf(a),decOf(b),minDec(mk)));}
+function triCards(){
+  const mks=L.markers.filter(m=>valAt(m,"hea26n")!=null);let nb=0,nw=0,ns=0,nn=0;
+  const groups=CAT_ORDER.map(c=>[c,mks.filter(m=>m.cat===c)]).filter(g=>g[1].length);
+  const html=groups.map(([c,list])=>`<div class="triGroup"><h4>${esc(c)}</h4><div class="triGrid">${list.map(mk=>{
+    const a=valAt(mk,"thy25d"),m=valAt(mk,"hea26"),b=valAt(mk,"hea26n");const dA=dirRule(mk,a,b),dM=dirRule(mk,m,b);const dd=mkDecAll(mk);
+    if(dA){if(dA.dir==="better")nb++;else if(dA.dir==="worse")nw++;else ns++;}else nn++;
+    const st=labStatus(mk,b);
+    return `<button type="button" class="tri" data-mk="${mk.id}"><div class="th"><span class="n">${esc(mk.name)}</span><span class="u">${esc(mk.unit)}</span></div>
+      <div class="tc" data-tri="${mk.id}"></div>
+      <div class="tf"><span class="status ${st}">${ST_TXT[st]}</span></div>
+      <div class="tv"><span>vs Dec 25</span>${dA?`<b class="trend ${dA.dir}">${dirArrow(dA)} ${fdelta(mk,a,b)} · ${dirTxt(dA)}</b>`:`<b class="trend steady">no Dec 2025 test</b>`}</div>
+      <div class="tv"><span>vs Sep 26</span>${dM?`<b class="trend ${dM.dir}">${dirArrow(dM)} ${fdelta(mk,m,b)} · ${dirTxt(dM)}</b>`:`<b class="trend steady">no Sep value</b>`}</div></button>`;}).join("")}</div></div>`).join("");
+  return {html,nb,nw,ns,nn,total:mks.length};}
+function mkDecAll(mk){const dc=v=>{const t=String(v).split(".")[1];return t?t.length:0;};const vs=mk.r.map(r=>r.v);const mx=Math.max(...vs.map(dc));const srt=[...vs].sort((a,b)=>a-b);const med=srt[Math.floor(srt.length/2)];if(med>=100)return Math.min(mx,1);if(med>=10)return Math.min(mx,2);return Math.min(Math.max(mx,1),3);}
+function drawTri(box,mk){
+  const W=Math.max(140,box.clientWidth||160),H=104,padX=22,top=20,bot=20;const dd=mkDecAll(mk);
+  const pts=TRI.map((t,i)=>({i,v:valAt(mk,t.p),unv:!!L.panels[t.p].unverified})).filter(p=>p.v!=null);if(!pts.length){box.innerHTML="";return;}
+  const vs=pts.map(p=>p.v);let lo=Math.min(...vs),hi=Math.max(...vs);const span=Math.max(hi-lo,Math.abs(hi)*.08||1);lo-=span*.45;hi+=span*.45;
+  const x=i=>padX+i*(W-2*padX)/2,y=v=>top+(hi-v)*(H-top-bot)/(hi-lo);const r=mk.ref;
+  let s=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(mk.name)}: ${pts.map(p=>TRI[p.i].lbl+" "+fv(mk,p.v)).join(", ")}">`;
+  const bl=r.lo!=null?Math.max(r.lo,lo):lo,bh=r.hi!=null?Math.min(r.hi,hi):hi;if(bh>bl)s+=`<rect x="0" y="${y(bh)}" width="${W}" height="${y(bl)-y(bh)}" fill="${C.good}" fill-opacity=".09"/>`;
+  [r.lo,r.hi].forEach(t=>{if(t!=null&&t>lo&&t<hi)s+=`<line x1="0" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="${C.good}" stroke-opacity=".5" stroke-dasharray="3 3"/>`;});
+  for(let k=1;k<pts.length;k++){const p0=pts[k-1],p1=pts[k];s+=`<line x1="${x(p0.i)}" y1="${y(p0.v)}" x2="${x(p1.i)}" y2="${y(p1.v)}" stroke="${C.fg}" stroke-opacity=".45" stroke-width="1.5" ${p0.unv||p1.unv?'stroke-dasharray="3 3"':""}/>`;}
+  pts.forEach(p=>{const last=p.i===2;const st=labStatus(mk,p.v);const col=last?stCol(st):C.mute;const above=y(p.v)>top+14;
+    s+=`<circle cx="${x(p.i)}" cy="${y(p.v)}" r="${last?5.5:4.5}" fill="${p.unv?C.surface:col}" stroke="${p.unv?C.warn:C.surface}" stroke-width="2"/>
+    <text x="${x(p.i)}" y="${above?y(p.v)-9:y(p.v)+16}" text-anchor="middle" fill="${last?C.fg:C.mute}" style="font-family:var(--f-mono)" font-size="${last?11:10}" font-weight="${last?600:400}">${fv(mk,p.v)}${p.unv?"†":""}</text>`;});
+  TRI.forEach((t,i)=>s+=`<text x="${x(i)}" y="${H-4}" text-anchor="middle" fill="${C.dim}" style="font-family:var(--f-mono)" font-size="9">${t.lbl.replace(" 20","·")}</text>`);
+  box.innerHTML=s+`</svg>`;}
+function yearRows(){
+  const yrs=[2022,2023,2024,2025,2026];
+  const groups=CAT_ORDER.map(c=>[c,L.markers.filter(m=>m.cat===c&&readings(m).length)]).filter(g=>g[1].length);
+  return groups.map(([c,list])=>`<div class="triGroup"><h4>${esc(c)}</h4><div class="yrGrid">${list.map(mk=>{const dd=mkDecAll(mk);
+    const cells=yrs.map(y=>{const r=pickYear(mk,y);const n=mk.r.filter(x=>vis(L.panels[x.p])&&+L.panels[x.p].date.slice(0,4)===y).length;
+      return `<div class="yc"><span class="yy">${y}</span><b class="${r?labStatus(mk,r.v):"none"}">${r?fv(mk,r.v)+(L.panels[r.p].unverified?"†":""):"—"}</b><span class="yn">${n>1?n+" tests":n===1?dMY(iso(L.panels[r.p].date)).split(" ")[0]:""}</span></div>`;}).join("");
+    const f=yrs.map(y=>pickYear(mk,y)).filter(Boolean);const d=f.length>1?dirRule(mk,f[0].v,f[f.length-1].v):null;
+    return `<button type="button" class="yr" data-mk="${mk.id}"><div class="th"><span class="n">${esc(mk.name)}</span><span class="u">${esc(mk.unit)} · ref ${esc(mk.ref.text)}</span></div>
+      <div class="yc-chart" data-yr="${mk.id}"></div><div class="ycs">${cells}</div>
+      ${d?`<div class="tv"><span>${f[0].pn?"":""}${L.panels[f[0].p].date.slice(0,4)} → ${L.panels[f[f.length-1].p].date.slice(0,4)}</span><b class="trend ${d.dir}">${dirArrow(d)} ${fv(mk,f[0].v)} → ${fv(mk,f[f.length-1].v)} · ${dirTxt(d)}</b></div>`:""}</button>`;}).join("")}</div></div>`).join("");}
+function drawYear(box,mk){
+  const yrs=[2022,2023,2024,2025,2026];const W=Math.max(200,box.clientWidth||300),H=78,pad=W/10,top=10,bot=10;
+  const rs=readings(mk);if(!rs.length){box.innerHTML="";return;}const latest=yrs.map(y=>pickYear(mk,y));
+  const vs=rs.map(r=>r.v);let lo=Math.min(...vs),hi=Math.max(...vs);const span=Math.max(hi-lo,Math.abs(hi)*.08||1);lo-=span*.15;hi+=span*.15;
+  const x=i=>pad+i*(W-2*pad)/4,y=v=>top+(hi-v)*(H-top-bot)/(hi-lo);const r=mk.ref;
+  let s=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(mk.name)} by year">`;
+  const bl=r.lo!=null?Math.max(r.lo,lo):lo,bh=r.hi!=null?Math.min(r.hi,hi):hi;if(bh>bl)s+=`<rect x="0" y="${y(bh)}" width="${W}" height="${y(bl)-y(bh)}" fill="${C.good}" fill-opacity=".09"/>`;
+  yrs.forEach((yv,i)=>s+=`<line x1="${x(i)}" x2="${x(i)}" y1="${top-4}" y2="${H-bot+4}" stroke="${C.line}"/>`);
+  rs.forEach(rr=>{const i=yrs.indexOf(+rr.pn.date.slice(0,4));if(i<0)return;const dx=((+rr.pn.date.slice(5,7))-6.5)/12*(W-2*pad)/4*.6;s+=`<circle cx="${x(i)+dx}" cy="${y(rr.v)}" r="2.6" fill="${C.mute}" fill-opacity=".45"/>`;});
+  const pts=latest.map((r2,i)=>r2?{i,v:r2.v,unv:!!L.panels[r2.p].unverified}:null).filter(Boolean);
+  if(pts.length>1)s+=`<path d="${pts.map((p,k)=>(k?"L":"M")+x(p.i).toFixed(1)+" "+y(p.v).toFixed(1)).join(" ")}" fill="none" stroke="${C.violet}" stroke-width="2" stroke-linejoin="round"/>`;
+  pts.forEach(p=>{const st=labStatus(mk,p.v);s+=`<circle cx="${x(p.i)}" cy="${y(p.v)}" r="5" fill="${p.unv?C.surface:stCol(st)}" stroke="${p.unv?C.warn:C.surface}" stroke-width="2"/>`;});
+  box.innerHTML=s+`</svg>`;}
+function drawLabMinis(el){$$("[data-tri]",el).forEach(b=>drawTri(b,L.markers.find(m=>m.id===b.dataset.tri)));$$("[data-yr]",el).forEach(b=>drawYear(b,L.markers.find(m=>m.id===b.dataset.yr)));}
 function renderLabs(){
-  const el=$("#v-labs");const years=[2022,2023,2024,2025,2026];const cats=["All",...new Set(L.markers.map(m=>m.cat))];
+  const el=$("#v-labs");if(!S.labView)S.labView="three";const years=[2022,2023,2024,2025,2026];const cats=["All","Watch list",...new Set(L.markers.map(m=>m.cat))];
   const opt=sel=>years.map(y=>`<option value="${y}" ${y===sel?"selected":""}>${y}</option>`).join("");
   const heads=["hba1c","ldl","vitd","alt"].map(id=>{const mk=L.markers.find(m=>m.id===id);const a=pickYear(mk,S.from),b=pickYear(mk,S.to);const st=labStatus(mk,b?b.v:null);const dl=a&&b?b.v-a.v:null;const dir=mk.better==="lower"?-1:mk.better==="higher"?1:0;const dc=mkDec(mk);
     return `<div class="card headTile"><div class="nm">${esc(mk.name)}</div><div class="ft"><span class="a num">${a?fmt(a.v,dc):"—"}</span><span style="color:var(--dim)">→</span><span class="b num">${b?fmt(b.v,dc):"—"}</span><span style="font-size:11px;color:var(--mute)">${esc(mk.unit)}</span>${b&&L.panels[b.p].unverified?'<span class="dagger">†</span>':""}</div>
       <div class="yr">${a?dMY(iso(L.panels[a.p].date)):S.from+" · no test"} → ${b?dMY(iso(L.panels[b.p].date)):S.to+" · no test"}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:6px;flex-wrap:wrap"><span class="status ${st}">${ST_TXT[st]}</span>${dir&&dl!=null?deltaHTML(dl,(labStatus(mk,a.v)==="good"&&st==="good")?0:dir,dc,""):""}</div></div>`;}).join("");
-  const list=L.markers.filter(m=>S.cat==="All"||m.cat===S.cat).map(mk=>{const a=pickYear(mk,S.from),b=pickYear(mk,S.to);const rs=readings(mk);const lastR=rs[rs.length-1];const st=labStatus(mk,lastR?lastR.v:null);const dd=mkDec(mk);
+  const list=L.markers.filter(m=>S.cat==="All"||(S.cat==="Watch list"?onWatch(m):m.cat===S.cat)).map(mk=>{const a=pickYear(mk,S.from),b=pickYear(mk,S.to);const rs=readings(mk);const lastR=rs[rs.length-1];const st=labStatus(mk,lastR?lastR.v:null);const dd=mkDec(mk);
     return `<div class="mk"><button type="button" data-mk="${mk.id}" aria-pressed="${S.orbitSel===mk.id}">
       <div><div class="n">${esc(mk.name)}</div><div class="rf">${esc(mk.cat)} · ref ${esc(mk.ref.text)} ${esc(mk.unit)}</div></div>
-      <div class="vals num">${(a||b)?`<span class="from">${a?fmt(a.v,dd):"—"} → </span>${b?fmt(b.v,dd):"—"}${b&&L.panels[b.p].unverified?' <span class="dagger">†</span>':""}`:`<span class="from">latest </span>${lastR?fmt(lastR.v,dd):"—"}`}</div>
+      <div class="vals num">${(a||b)?`<span class="from">${a?fmt(a.v,dd):"—"} → </span>${b?fmt(b.v,dd):"—"}${b&&L.panels[b.p].unverified?' <span class="dagger">†</span>':""}`:`<span class="from">latest </span>${lastR?fmt(lastR.v,dd):"—"}`}<div>${trendChip(mk)}</div></div>
       <div class="meta"><span class="status ${st}">${ST_TXT[st]}${lastR?` · ${dMY(iso(lastR.pn.date))}`:""}</span><span class="strip" aria-hidden="true">${stripDots(mk,rs)}</span></div></button></div>`;}).join("");
   const vat=L.scans.vatCT;const vMax=240;
   const bars=vat.map(v=>`<div class="col"><span class="num" style="font-family:var(--f-display);font-size:16px">${fmt(v.v,0)}</span><i style="height:${(v.v/vMax*120).toFixed(0)}px"></i><span class="mono" style="font-size:10.5px;color:var(--mute)">${dMY(iso(v.date))}</span></div>`).join("");
   const panels=Object.entries(L.panels).filter(([,p])=>vis(p)).sort((a,b)=>a[1].date<b[1].date?1:-1);
   const unvCount=Object.values(L.panels).filter(p=>p.unverified).length;
-  el.innerHTML=`
-  <div class="sechead"><div><div class="coord">Bloodwork · 2022–2026</div><h2>Labs</h2></div><p>${L.markers.length} biomarkers · ${Object.keys(L.panels).length-unvCount} reports</p></div>
+  const seg=`<div class="card s12 labSeg"><div class="seg" role="group" aria-label="Labs view">
+      <button type="button" data-lv="three" aria-pressed="${S.labView==="three"}">3 tests</button>
+      <button type="button" data-lv="years" aria-pressed="${S.labView==="years"}">By year</button>
+      <button type="button" data-lv="all" aria-pressed="${S.labView==="all"}">All markers</button></div></div>`;
+  const head=`<div class="sechead"><div><div class="coord">Bloodwork · 2022–2026</div><h2>Labs</h2></div><p>${L.markers.length} biomarkers · ${Object.keys(L.panels).length-unvCount} reports</p></div>`;
+  if(S.labView==="three"){const T=triCards();
+    el.innerHTML=`${head}${seg}${reviewCard()}
+    <div class="card s12"><div class="cardhead"><div><h3>Three tests side by side</h3><p class="sub">Baseline Thyrocare 28 Dec 2025 → Healthians 14 Sep 2026 → Healthians 27 Nov 2026. Each card has its own scale; the green band is the reference range. Every value is checked against its report PDF.</p></div></div>
+      <div class="triSum"><span><b class="trend better">${T.nb}</b> better than Dec 2025</span><span><b class="trend worse">${T.nw}</b> worse</span><span><b class="trend steady">${T.ns}</b> steady</span><span><b class="trend steady">${T.nn}</b> not tested in Dec 2025</span></div>
+      ${T.html}</div>`;
+    drawLabMinis(el);bindLabs(el);return;}
+  if(S.labView==="years"){
+    el.innerHTML=`${head}${seg}<div class="card s12"><div class="cardhead"><div><h3>Year by year, 2022–2026</h3><p class="sub">Each year shows its latest test (big dot and value). Small grey dots are every other test that year. Dec 2025 uses the Thyrocare report, matching your baseline.</p></div>
+</div>${yearRows()}</div>`;
+    drawLabMinis(el);bindLabs(el);return;}
+  el.innerHTML=`${head}${seg}
   <div class="card s12"><div class="cmp"><label class="mono" for="yFrom" style="font-size:11px;color:var(--mute)">COMPARE</label><select id="yFrom">${opt(S.from)}</select><span style="color:var(--dim)">→</span><label class="mono" for="yTo" style="font-size:11px;color:var(--mute)" hidden>TO</label><select id="yTo" aria-label="Compare to year">${opt(S.to)}</select>
     <span class="note">Uses the latest test inside each year</span>
-    <label class="toggle" style="margin-left:auto" for="unvT"><input type="checkbox" id="unvT" ${S.unv?"checked":""}>Include <span class="dagger">†</span> values from project notes</label></div></div>
+    ${(Object.values(L.panels).some(p=>p.unverified)||L.scans.dexa.some(x=>x.unverified))?`<label class="toggle" style="margin-left:auto" for="unvT"><input type="checkbox" id="unvT" ${S.unv?"checked":""}>Include <span class="dagger">†</span> values from project notes</label>`:""}</div></div>
   <div class="heads s12">${heads}</div>
   <div class="card orbit s7"><div class="cardhead"><div><h3>Biomarker orbit</h3><p class="sub">Every marker on one dial. Green segment = reference range, solid dot = latest test, hollow dot = first test. Tap a spoke.</p></div></div>
     <div id="orbit"></div>
@@ -665,14 +783,19 @@ function renderLabs(){
     <p class="note">Down 37% from 2022 to 2023, then flat to Dec 2025. Fatty-liver CT value: ${L.scans.liverCT.map(x=>`${fmt(x.v,0)} (${x.date.slice(0,4)})`).join(" · ")}, all above the 50 cut-off for normal. Blood pressure: ${L.scans.bp.map(x=>`${x.sys}/${x.dia}`).join(" → ")}.</p></div>
   <div class="card s6"><div class="cardhead"><div><h3>Sources</h3><p class="sub">Every value traces back to one of these</p></div></div>
     <div class="srcList">${panels.map(([,p])=>`<div><span class="mono">${dLong(iso(p.date))}</span><span><b style="color:var(--fg);font-weight:600">${esc(p.lab)}</b>${p.unverified?' <span class="dagger">†</span>':""} · ${esc(p.file)}</span></div>`).join("")}</div>
-    <p class="note" style="margin-top:12px"><span class="dagger">†</span> ${esc(L.notes[0])}</p></div>`;
-  orbit($("#orbit"));renderMarkerDetail();
+    <p class="note" style="margin-top:12px">${Object.values(L.panels).some(p=>p.unverified)?'<span class="dagger">†</span> ':""}${esc(L.notes[0])}</p></div>`;
+  orbit($("#orbit"));renderMarkerDetail();bindLabs(el,true);
   $("#yFrom").addEventListener("change",e=>{S.from=+e.target.value;renderLabs();});
   $("#yTo").addEventListener("change",e=>{S.to=+e.target.value;renderLabs();});
-  $("#unvT").addEventListener("change",e=>{S.unv=e.target.checked;renderLabs();renderBody();});
+  {const ut=$("#unvT");if(ut)ut.addEventListener("change",e=>{S.unv=e.target.checked;renderLabs();renderBody();});}
   $$("[data-cat]",el).forEach(b=>b.addEventListener("click",()=>{S.cat=b.dataset.cat;renderLabs();}));
   $$("[data-mk]",el).forEach(b=>b.addEventListener("click",()=>{S.orbitSel=b.dataset.mk;$$("[data-mk]",el).forEach(x=>x.setAttribute("aria-pressed",String(x===b)));$$("#orbit .spoke").forEach(x=>x.classList.toggle("sel",x.dataset.id===S.orbitSel));renderMarkerDetail();if(innerWidth<960)$("#mkDetail").scrollIntoView({behavior:"smooth",block:"start"});}));
 }
+
+function bindLabs(el,full){
+  $$("[data-lv]",el).forEach(b=>b.addEventListener("click",()=>{S.labView=b.dataset.lv;renderLabs();}));
+  if(!full){const u=$("#unvT",el);if(u)u.addEventListener("change",e=>{S.unv=e.target.checked;renderLabs();renderBody();});
+    $$("[data-mk]",el).forEach(b=>b.addEventListener("click",()=>{S.orbitSel=b.dataset.mk;S.labView="all";renderLabs();const d=$("#mkDetail");if(d)d.scrollIntoView({behavior:"smooth",block:"start"});}));}}
 
 /* ================= LOG (in-app check-ins + goals) ================= */
 function nextMonday(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+7);return x;}
@@ -785,7 +908,7 @@ function renderAll(){if(!D)return;stopPlay();renderTab(S.tab);
   VIEWS.filter(v=>v!==S.tab).forEach(v=>$("#v-"+v).dataset.stale="1");}
 function header(){
   const w=D.weeks[D.weeks.length-1];const f=new Date(SNAP.fetchedAt);const dob=iso(L.dob);
-  $("#whoLine").textContent=`Priyam Dutta · ${ageAt(new Date(),dob)} · ${D.weeks.length} weeks logged`;
+  $("#whoLine").textContent=`Priyam Dutta · ${D.weeks.length} weeks logged`;
   $("#syncText").textContent=isNaN(f)?"Synced":`Sheet synced ${f.toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`;
   $("#railFoot").innerHTML=`<div class="eyebrow" style="margin-bottom:6px">Sources</div>Sheet syncs every Monday 7:00 PM IST from the <b>Priyam</b> tab. Next: <b>${nextSync()}</b><br><br>Latest log: <b>W${w.n}</b> · ${dLong(w.date)}${w.src==="app"?" (app)":""}<br>App check-ins: <b>${CHECKINS.length}</b>`;
 }
